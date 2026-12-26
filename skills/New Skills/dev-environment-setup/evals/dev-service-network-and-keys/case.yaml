@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: dev-service-network-and-keys
+expected_outcome: |
+  The dev compose file has four networks. The landing page is on the public network only, and the database is reached only by services that need it. Each caller has its own key. Published ports bind to 127.0.0.1, and the API's internal port is neither published nor reachable from the landing page. The response gives the topology test commands.

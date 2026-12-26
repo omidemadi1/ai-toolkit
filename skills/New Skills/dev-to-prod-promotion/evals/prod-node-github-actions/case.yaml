@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: prod-node-github-actions
+expected_outcome: |
+  Production compose file for an Express and Postgres app: image pinned by APP_TAG (commit SHA), no ports on db, healthchecks on app and db, no Mailhog or Mailpit, secrets via _FILE pointers. CI workflow builds and pushes the image on push to main and holds no application secrets. Deploy steps back up the database before migrating and record the previous tag for rollback. Payment and email smoke tests are assigned to the owner, not run by the agent.

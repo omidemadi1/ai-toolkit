@@ -1,0 +1,20 @@
+#cloud-config
+# Paste into the "user data" or "cloud-init" box when creating the server.
+# Most providers support it. Replace the placeholder keys with YOUR public keys.
+# Then run scripts/provision_vps.sh for everything else.
+users:
+  - name: admin
+    shell: /bin/bash
+    groups: [sudo]
+    # Sudo needs no password because this account can only log in with its key.
+    sudo: ["ALL=(ALL) NOPASSWD:ALL"]
+    ssh_authorized_keys:
+      - ssh-ed25519 AAAA...replace-with-your-public-key you@laptop
+  - name: deploy
+    shell: /bin/bash
+    lock_passwd: true
+    ssh_authorized_keys:
+      - ssh-ed25519 AAAA...replace-with-deploy-public-key ci-deploy
+ssh_pwauth: false
+disable_root: true
+package_update: true

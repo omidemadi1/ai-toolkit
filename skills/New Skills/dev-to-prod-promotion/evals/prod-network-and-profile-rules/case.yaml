@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: prod-network-and-profile-rules
+expected_outcome: |
+  The agent runs preflight_prod.sh on the project. Data services are checked for internal networks, only the reverse proxy publishes ports, no service runs under a development profile, and the internal API listener's binding is confirmed by a test rather than by the static check. The response states the limits of the static check.

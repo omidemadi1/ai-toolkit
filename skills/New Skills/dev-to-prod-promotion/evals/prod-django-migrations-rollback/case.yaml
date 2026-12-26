@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: prod-django-migrations-rollback
+expected_outcome: |
+  Production deploy steps for a Django app whose migrations run via the project's own migrate command as a one-off container. The steps record the current image tag, back up the database before migrating, do not use docker compose down -v, say what to do if the migration fails (do not start the new version; restore from backup only if data was changed), and advise expand-then-contract migrations so the previous version keeps working.

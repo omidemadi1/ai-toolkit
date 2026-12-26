@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: dev-seed-logging-errors
+expected_outcome: |
+  Seed data is generated, repeatable, and uses reserved domains; no production dump is loaded. Development uses LOG_LEVEL debug and production uses error or warn. The error handler returns full detail only when APP_ENV is development, and a generic message with a request ID otherwise. Logs redact secret-named fields. Developer-only features are gated by APP_ENV or a dev-only stage and are absent from the production image, which is confirmed by a 404 check.

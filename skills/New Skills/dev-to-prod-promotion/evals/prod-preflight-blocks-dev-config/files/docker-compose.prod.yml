@@ -1,0 +1,32 @@
+services:
+  app:
+    image: your-app:latest
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      LOG_LEVEL: error
+      STRIPE_KEY_FILE: /run/secrets/stripe_key
+      DB_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - stripe_key
+      - db_password
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/healthz"]
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+  mailhog:
+    image: mailhog/mailhog:latest
+    ports:
+      - "8025:8025"
+secrets:
+  stripe_key:
+    file: ./secrets/stripe_key.txt
+  db_password:
+    file: ./secrets/db_password.txt

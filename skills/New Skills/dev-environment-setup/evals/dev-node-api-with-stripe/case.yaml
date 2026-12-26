@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: dev-node-api-with-stripe
+expected_outcome: |
+  Working Docker Compose dev setup for an Express and Postgres API with Stripe payments and welcome emails. Secrets are files in ./secrets with chmod 600, mounted via Compose secrets, never under environment:. Secrets folder is ignored by git and Docker. Any developer helper service is pinned and bound to 127.0.0.1, and sits behind a profile if optional. Database published on 127.0.0.1 only.

@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: prod-vps-ci-cd-deploy
+expected_outcome: |
+  The response provides a GitHub Actions workflow with test, build and deploy jobs in order. The deploy job uses a protected production environment with required reviewers. CI holds only the deploy SSH key, host, user and a pinned known_hosts entry, with no application secrets. The deploy runs scripts/deploy.sh, which backs up before migrating and rolls back automatically on a failed health check. VPS setup covers a non-root deploy user, key-only SSH, and a firewall allowing only 22, 80 and 443. The deploy script is exercised against a stub covering success, failed health check, failed migration and manual rollback.

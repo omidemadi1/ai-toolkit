@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: vps-backups-to-laptop-tested
+expected_outcome: |
+  Backups are pulled from the laptop over SSH. The server stores no backup credentials. Secrets are included only as an age-encrypted archive. Retention keeps the newest N dumps. The laptop schedule and the status check are explained, including that the laptop must be on. A restore test into a throwaway container of the production Postgres major version is run and reported with a date. Failure cases leave no partial or plaintext files.

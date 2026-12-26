@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: dev-python-keep-env-nonsecret
+expected_outcome: |
+  A FastAPI project's existing .env is split: non-sensitive settings (APP_ENV, DEBUG, LOG_LEVEL, DB_HOST) remain in .env; real passwords (DB_PASSWORD, REDIS_PASSWORD, and the password embedded in REDIS_URL) move into ./secrets/*.txt as bare values with chmod 600. The Python code reads secrets via a NAME_FILE helper and never reads the raw variable. The user is told to rotate the moved passwords because they were stored in a plain .env file.
+context:
+  scaffold_script: place-files.sh

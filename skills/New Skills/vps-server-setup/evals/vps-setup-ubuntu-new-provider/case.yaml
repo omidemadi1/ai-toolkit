@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: vps-setup-ubuntu-new-provider
+expected_outcome: |
+  The response identifies Ubuntu 24.04 and uses the Debian path (apt, ufw). It creates an admin and a deploy user, uses key-only SSH with root login disabled, opens only 22, 80 and 443, enables automatic security updates, and runs the audit afterwards. It warns to keep a second session open before closing the first, and states that provisioning refuses to run without an admin key. Provider steps stay generic.

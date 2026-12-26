@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: dev-verify-cold-start
+expected_outcome: |
+  The agent runs scripts/verify_dev_health.sh against the project from a cold start. Every service is reported healthy, each service's published ports are bound to 127.0.0.1, no secret value appears in any report, each container's secret files are checked for readability, and APP_ENV is development. Any FAIL is explained and fixed before the environment is handed over. The response reports the PASS and FAIL counts.
