@@ -55,7 +55,7 @@ else:
 - Do: use the test or sandbox credentials that each service provides. Keep them in `secrets/`.
 - Do: use different credentials for development and production, and never copy production credentials into development.
 - Don't: put live credentials, private keys, or access tokens in any project file.
-- HTTPS: development may use plain HTTP on 127.0.0.1 only. Production requires HTTPS at the proxy (see the `vps-server-setup` skill).
+- HTTPS: development may use plain HTTP on 127.0.0.1 only. For access from other devices over Tailscale, keep ports on 127.0.0.1 and use `tailscale serve` (tailnet-only HTTPS; never `tailscale funnel`; see `references/tailscale-dev-access.md`). Production requires HTTPS at the proxy (see the `vps-server-setup` skill).
 - Check: `check_dev_setup.sh` fails on live-looking credentials in any project file or in `secrets/`.
 
 ## 6. Uptime

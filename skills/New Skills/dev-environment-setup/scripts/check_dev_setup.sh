@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # check_dev_setup.sh: static checks of a project against the dev-environment rules.
 #   bash check_dev_setup.sh [project_dir]
+# Optional env:
+#   ALLOW_TAILSCALE=1   also allow Tailscale CGNAT IPs (100.64.0.0/10) for non-DB/relay ports
+#                       (not needed when using `tailscale serve`, which keeps ports on 127.0.0.1)
+#   SKIP_HISTORY=1      skip shell-history scan
 # Reads files only. Prints file names, line numbers, key names and rule names. It never prints
 # a secret value or the matched text. Runtime checks (health, ports, live container environment)
 # are in verify_dev_health.sh.
@@ -105,21 +109,89 @@ for cf in docker-compose*.yml docker-compose*.yaml compose*.yml compose*.yaml; d
       warn "$cf:$ln sets $key in environment: review whether it is a secret"
     fi
   done <<<"$envkeys"
-  # published ports must be bound to 127.0.0.1 in dev
-  badports=$(awk '
+  # published ports must be bound to 127.0.0.1 in dev (or 100.64.0.0/10 for non-DB/relay when ALLOW_TAILSCALE=1)
+  allow_ts="${ALLOW_TAILSCALE:-0}"
+  badports=$(awk -v allow_ts="$allow_ts" '
+    function is_ts_ip(ip,   o, n, i) {
+      n = split(ip, o, ".")
+      if (n != 4) return 0
+      for (i = 1; i <= 4; i++) {
+        if (o[i] !~ /^[0-9]+$/) return 0
+        if (o[i] + 0 < 0 || o[i] + 0 > 255) return 0
+      }
+      return (o[1] + 0 == 100 && o[2] + 0 >= 64 && o[2] + 0 <= 127)
+    }
+    function is_db_svc(name) {
+      return (tolower(name) ~ /(^|[-_])(db|database|postgres|postgresql|mysql|mariadb|redis|valkey|mongo|mongodb|relay)([-_]|$)/)
+    }
+    function port_ok(entry, svc,   s, ip) {
+      s = entry
+      gsub(/^[[:space:]"'\''\[]+|[[:space:]"'\''\],]+$/, "", s)
+      sub(/^-[[:space:]]*/, "", s)
+      gsub(/^[[:space:]"'\'']+|[[:space:]"'\'']+$/, "", s)
+      if (s == "") return 1
+      if (s ~ /^127\.0\.0\.1:[0-9]+:[0-9]+(\/(tcp|udp))?$/) return 1
+      if (allow_ts == "1" && !is_db_svc(svc) && s ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:[0-9]+:[0-9]+(\/(tcp|udp))?$/) {
+        ip = s; sub(/:.*/, "", ip)
+        if (is_ts_ip(ip)) return 1
+      }
+      return 0
+    }
+    /^[[:space:]]*#/ { next }
+    /^[A-Za-z0-9._-]+:[[:space:]]*(#.*)?$/ {
+      in_services = ($0 ~ /^services:/)
+      svc = ""; svc_ind = 0; inp = 0
+      next
+    }
+    in_services && $0 ~ /^[[:space:]]+[A-Za-z0-9._-]+:[[:space:]]*(#.*)?$/ {
+      ci = match($0, /[^ ]/)
+      if (svc_ind == 0 || ci == svc_ind) {
+        svc_ind = ci
+        line = $0; sub(/^[[:space:]]+/, "", line); sub(/:.*/, "", line)
+        svc = line; inp = 0
+        next
+      }
+    }
     /^[[:space:]]*ports:[[:space:]]*\[/ {
-      # inline list: every entry must be bound to 127.0.0.1
-      line = $0; sub(/^[^[]*\[/, "", line)
+      # inline list: every entry must be bound to 127.0.0.1 (or 100.64.0.0/10 when opted in)
+      line = $0
+      sub(/[[:space:]]*#.*$/, "", line)
+      sub(/^[^[]*\[/, "", line)
+      sub(/\].*$/, "", line)
       n = split(line, parts, ",")
-      for (i = 1; i <= n; i++) if (parts[i] ~ /[0-9]/ && parts[i] !~ /127\.0\.0\.1:[0-9]+:[0-9]+/) print NR
+      for (i = 1; i <= n; i++) {
+        if (parts[i] ~ /[0-9]/ && !port_ok(parts[i], svc)) {
+          print NR ":" (is_db_svc(svc) ? "db" : "app")
+          break
+        }
+      }
       next
     }
     /^[[:space:]]*ports:/ { inp = 1; ind = match($0, /[^ ]/); next }
-    inp && $0 ~ /^[[:space:]]*-/ && $0 !~ /127\.0\.0\.1:[0-9]+:[0-9]+/ { print NR }
+    inp && $0 ~ /^[[:space:]]*-/ {
+      line = $0; sub(/[[:space:]]*#.*$/, "", line)
+      if (!port_ok(line, svc)) print NR ":" (is_db_svc(svc) ? "db" : "app")
+      next
+    }
     inp && $0 !~ /^[[:space:]]*-/ && $0 ~ /[^[:space:]]/ && match($0, /[^ ]/) <= ind { inp = 0 }
   ' "$cf")
-  for ln in $badports; do fail "$cf:$ln publishes a port without an explicit 127.0.0.1 host address and host port (form: 127.0.0.1:HOST:CONTAINER)"; done
-  [ -z "$badports" ] && pass "$cf: every published port names 127.0.0.1, an explicit host port, and a container port"
+  for item in $badports; do
+    ln=${item%%:*}; kind=${item#*:}
+    if [ "$allow_ts" = "1" ] && [ "$kind" = "db" ]; then
+      fail "$cf:$ln (database/relay) publishes a port without 127.0.0.1 (must stay local even with ALLOW_TAILSCALE=1)"
+    elif [ "$allow_ts" = "1" ]; then
+      fail "$cf:$ln publishes a port without an explicit 127.0.0.1 or Tailscale (100.64.0.0/10) host address and host port"
+    else
+      fail "$cf:$ln publishes a port without an explicit 127.0.0.1 host address and host port (form: 127.0.0.1:HOST:CONTAINER)"
+    fi
+  done
+  if [ -z "$badports" ]; then
+    if [ "$allow_ts" = "1" ]; then
+      pass "$cf: every published port binds to 127.0.0.1 (or 100.64.0.0/10 for non-DB/relay services)"
+    else
+      pass "$cf: every published port names 127.0.0.1, an explicit host port, and a container port"
+    fi
+  fi
   # images: pinned tags only
   grep -En '^[[:space:]]*image:' "$cf" | while IFS= read -r line; do
     ln=${line%%:*}; val=$(echo "${line#*:}" | sed -E 's/^[[:space:]]*image:[[:space:]]*//; s/["'\'']//g; s/[[:space:]]*#.*$//')

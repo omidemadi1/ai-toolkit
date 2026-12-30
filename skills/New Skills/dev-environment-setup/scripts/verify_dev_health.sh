@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # verify_dev_health.sh: starts the dev stack from a cold start, then checks the running containers:
 #   - every service is running and reports healthy (a service without a healthcheck fails)
-#   - published ports are bound to 127.0.0.1 only
+#   - published ports are bound to 127.0.0.1 only (or 100.64.0.0/10 for non-DB/relay when ALLOW_TAILSCALE=1)
 #   - no secret value from secrets/ appears in any container's environment
 #   - no secret-looking key is set directly in a container's environment
 #   - each container can read its secret files
@@ -13,6 +13,8 @@
 #
 # Settings (environment variables, or verify.conf next to this script's project):
 #   COMPOSE_FILE=docker-compose.dev.yml   WAIT_TIMEOUT=120   HEALTH_URL=http://127.0.0.1:3000/healthz
+#   ALLOW_TAILSCALE=0   (set to 1 only if binding non-DB/relay ports directly to 100.64.0.0/10;
+#                        not needed when using `tailscale serve`, which keeps ports on 127.0.0.1)
 #
 # Prints results only. It never prints a secret value or the contents of an environment.
 set -u
@@ -20,13 +22,21 @@ set -u
 COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.dev.yml}"
 WAIT_TIMEOUT="${WAIT_TIMEOUT:-120}"
 HEALTH_URL="${HEALTH_URL:-}"
+ALLOW_TAILSCALE="${ALLOW_TAILSCALE:-0}"
 START=1; [ "${1:-}" = "--no-start" ] && START=0
 STRICT_RE='(^|_)(PASSWORD|PASSWD|PWD|SECRET|TOKEN|APIKEY|API_KEY|ACCESS_KEY|PRIVATE_KEY|CREDENTIAL|CREDENTIALS|CREDS|DSN|SIGNING_KEY|SALT|SESSION_KEY|CONNECTION_STRING)(_|$)'
+DB_RELAY_RE='(^|[-_])(db|database|postgres|postgresql|mysql|mariadb|redis|valkey|mongo|mongodb|relay)([-_]|$)'
 fails=0; warns=0
 pass() { echo "PASS  $*"; }
 warn() { echo "WARN  $*"; warns=$((warns + 1)); }
 fail() { echo "FAIL  $*"; fails=$((fails + 1)); }
 dc()   { docker compose -f "$COMPOSE_FILE" "$@"; }
+is_tailscale_ip() {
+  local ip="$1" IFS=. a b c d
+  [[ "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+  read -r a b c d <<<"$ip"
+  (( 10#$a == 100 && 10#$b >= 64 && 10#$b <= 127 && 10#$c >= 0 && 10#$c <= 255 && 10#$d >= 0 && 10#$d <= 255 ))
+}
 
 if ! command -v docker >/dev/null 2>&1; then echo "FAIL  docker is not installed"; exit 2; fi
 if [ ! -f "$COMPOSE_FILE" ]; then echo "FAIL  $COMPOSE_FILE not found"; exit 2; fi
@@ -65,12 +75,40 @@ for svc in $services; do
 
   ports=$(docker inspect -f '{{range $p, $b := .NetworkSettings.Ports}}{{range $b}}{{.HostIp}}:{{.HostPort}} {{end}}{{end}}' "$cid" 2>/dev/null || true)
   badports=""
+  used_ts=0
+  allow_svc_ts=0
+  svc_lower=$(tr '[:upper:]' '[:lower:]' <<<"$svc")
+  if [ "$ALLOW_TAILSCALE" = 1 ] && ! [[ "$svc_lower" =~ $DB_RELAY_RE ]]; then
+    allow_svc_ts=1
+  fi
   for p in $ports; do
-    case "$p" in 127.0.0.1:*) ;; *) badports="$badports $p" ;; esac
+    case "$p" in
+      127.0.0.1:*) ;;
+      *)
+        host_ip=${p%:*}
+        if [ "$allow_svc_ts" = 1 ] && is_tailscale_ip "$host_ip"; then
+          used_ts=1
+        else
+          badports="$badports $p"
+        fi
+        ;;
+    esac
   done
-  if [ -n "$badports" ]; then fail "$svc publishes ports beyond 127.0.0.1:$badports"
-  elif [ -n "$ports" ]; then pass "$svc ports are local only: $ports"
-  else pass "$svc publishes no ports"; fi
+  if [ -n "$badports" ]; then
+    if [ "$ALLOW_TAILSCALE" = 1 ] && [ "$allow_svc_ts" = 0 ]; then
+      fail "$svc (database/relay) publishes ports beyond 127.0.0.1:$badports"
+    elif [ "$ALLOW_TAILSCALE" = 1 ]; then
+      fail "$svc publishes ports beyond 127.0.0.1 or 100.64.0.0/10:$badports"
+    else
+      fail "$svc publishes ports beyond 127.0.0.1:$badports"
+    fi
+  elif [ -n "$ports" ] && [ "$used_ts" = 1 ]; then
+    pass "$svc ports are local or tailscale only: $ports"
+  elif [ -n "$ports" ]; then
+    pass "$svc ports are local only: $ports"
+  else
+    pass "$svc publishes no ports"
+  fi
 
   env=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$cid" 2>/dev/null || true)
   for pair in "${secret_pairs[@]+"${secret_pairs[@]}"}"; do

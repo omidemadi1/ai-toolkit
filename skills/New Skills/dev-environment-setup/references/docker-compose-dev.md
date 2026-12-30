@@ -136,6 +136,7 @@ volumes:
 - **`dev-access`** exists only for that relay. The database never joins it.
 - **Developer docs:** the API serves its Swagger or equivalent only when `APP_ENV=development`. The published port in development is what makes them reachable.
 - **Internal port:** `4100` is never published. It listens only at `172.29.10.20`, on the `backend` network.
+- **Access from other devices (Tailscale):** keep every `ports:` entry above bound to `127.0.0.1` and use `tailscale serve` (tailnet-only HTTPS, never Funnel) for `landing`, `web`, and the public `api` port `4000` only. Never expose `db-access-relay` (`127.0.0.1:15432`) or internal port `4100`. See `tailscale-dev-access.md`.
 
 ## Test the topology after `docker compose up`
 

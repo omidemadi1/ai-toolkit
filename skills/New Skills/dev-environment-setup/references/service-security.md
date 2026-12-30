@@ -40,13 +40,13 @@ Don't mix them. A user token is not a service key, and a service key never reach
 | Concern | Development | Production |
 |---|---|---|
 | Network layout | same four networks | same four networks |
-| Public entry | services published to 127.0.0.1 for debugging | only the reverse proxy, on 80 and 443 |
+| Public entry | services published to 127.0.0.1 for debugging; optional tailnet-only `tailscale serve` for app entry points (see `tailscale-dev-access.md`) | only the reverse proxy, on 80 and 443 |
 | Internal port | bound to the backend network's address only, not published | bound to the backend network's address only, not routed by the proxy |
 | Database | on the internal `data` network only; no internet route; no published port | same |
 | Local database access | `docker compose exec db ...`; optional relay bound to a specific 127.0.0.1 port, off by default | none; no public access |
 | Keys | per-caller, sandbox values in `secrets/` | per-caller, real values written once on the server |
 | Swagger or developer docs | served only when `APP_ENV=development` | not served |
-| TLS | plain HTTP on 127.0.0.1 | HTTPS at the proxy, HSTS on |
+| TLS | plain HTTP on 127.0.0.1 (HTTPS via `tailscale serve` for other tailnet devices) | HTTPS at the proxy, HSTS on |
 | Rate limits and headers | optional | required at the proxy |
 
 Keep the topology identical so that promotion changes configuration, not structure.
@@ -61,7 +61,7 @@ Keep the topology identical so that promotion changes configuration, not structu
 
 ## What the dev check covers
 
-`check_dev_setup.sh` and `verify_dev_health.sh` check that secrets stay out of the environment and that ports are bound to 127.0.0.1. They do not check the topology. Confirm it by hand with the test in `docker-compose-dev.md`.
+`check_dev_setup.sh` and `verify_dev_health.sh` check that secrets stay out of the environment and that ports are bound to 127.0.0.1 (or `100.64.0.0/10` for non-DB/relay services when `ALLOW_TAILSCALE=1`). They do not check the topology. Confirm it by hand with the test in `docker-compose-dev.md`.
 
 ## Rotation
 
